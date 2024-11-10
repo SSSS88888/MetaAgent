@@ -1,3 +1,3 @@
-export OPENAI_API_BASE="https://api.openai-proxy.org"
-export OPENAI_API_KEY="YOUR_OPENAI_API_KEY_HERE"
-export OPENAI_API_KEY="YOUR_OPENAI_API_KEY_HERE"
+export OPENAI_API_BASE=
+export OPENAI_API_KEY=
+export OPENAI_API_KEY=

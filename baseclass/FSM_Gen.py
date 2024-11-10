@@ -13,12 +13,6 @@ from MultiAgent import MultiAgentSystem
 from prompts import *
 import os
 import logging
-#os.environ["OPENAI_API_KEY"]="YOUR_OPENAI_API_KEY_HERE"
-#os.environ["OPENAI_API_KEY"]="YOUR_OPENAI_API_KEY_HERE"
-#os.environ["OPENAI_API_BASE"]="https://api.openai-proxy.org/v1"
-#os.environ["AZURE_OPENAI_API_KEY"] = "d56bd868ff56401595c6e74357c02f04"
-#os.environ["AZURE_OPENAI_API_BASE"] = "https://yaolun-west.openai.azure.com/"
-#os.environ["OPENAI_API_VERSION"] = "2024-07-01-preview"
 
     
 
