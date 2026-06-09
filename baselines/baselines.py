@@ -1,7 +1,10 @@
 import json
 import sys
-sys.path.append("../baseclass")
-sys.path.append("..")
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 from baseclass.LLM import LLM
 
 #Direct = ''''''  
@@ -10,7 +13,7 @@ def direct(task):
     return llm.chat(task)
 
 def COT(task):
-    llm = LLM(use_azure=True)
+    llm = LLM()
     COT='''Please think step by step and then solve the task. \n''' 
     return llm.chat(COT+task)
 
@@ -21,10 +24,10 @@ def COT_SC(task):
     
     #ans.append(llm.chat(COT_SC+task, temperature=0.8))  
     for i in range(3):
-        llm = LLM(use_azure=True)
+        llm = LLM()
         ans.append(llm.chat(COT_SC+task, temperature=0.8))  
     SC = '''Please select the most convincing answer from the following options: \n'''
-    llm = LLM(use_azure=True)
+    llm = LLM()
     return llm.chat(SC+str(ans), temperature=0)
 
 llm_debate = ''''''
@@ -32,7 +35,7 @@ def llm_debate(task):
     # Initialize agents with separate LLM instances
     num_agents = 2
     num_rounds = 3
-    agents = [LLM(system_prompt="You are an intelligent agent participating in a debate. Consider other viewpoints carefully and provide clear, reasoned responses.",use_azure=True) for _ in range(num_agents)]
+    agents = [LLM(system_prompt="You are an intelligent agent participating in a debate. Consider other viewpoints carefully and provide clear, reasoned responses.") for _ in range(num_agents)]
     
     # Initial responses from all agents
     for agent in agents:
@@ -60,7 +63,7 @@ def llm_debate(task):
             current_agent.chat(prompt, temperature=0.7)
     
     # Final synthesis by a new agent
-    final_agent = LLM(system_prompt="You are a judge tasked with analyzing multiple viewpoints and providing a final, well-reasoned conclusion.",use_azure=True)
+    final_agent = LLM(system_prompt="You are a judge tasked with analyzing multiple viewpoints and providing a final, well-reasoned conclusion.")
     
     # Collect final opinions from all agents
     final_opinions = []
@@ -77,7 +80,7 @@ def llm_debate(task):
     return final_agent.chat(final_prompt, temperature=0)
 
 def self_refine(task):
-    llm = LLM(use_azure=True)
+    llm = LLM()
     ans = llm.chat(task) 
     SELF_REFINE = f'''Please add some feedback to the answer. \n Task is {task}, answer is {ans}.'''
     feedback = llm.chat(SELF_REFINE)
@@ -86,7 +89,7 @@ def self_refine(task):
     return llm.chat(REFINE+ans+feedback, temperature=0.8)
 
 def spp(task):
-    llm = LLM(use_azure=True)
+    llm = LLM()
     SPP = f'''When faced with a task, begin by identifying the participants who will contribute to solving the task. Then, initiate a multi-round collaboration process until a final solution is reached. The participants will give critical comments and detailed suggestions whenever necessary.
 
 Here is one example:

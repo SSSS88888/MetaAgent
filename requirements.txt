@@ -8,4 +8,11 @@ wikibase-rest-api-client
 flask
 flask-cors
 flask-socketio
+markdown
+colorama
+pandas
+tqdm
 openai
+python-dotenv
+nbformat
+nbclient

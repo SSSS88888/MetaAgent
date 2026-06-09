@@ -2,24 +2,24 @@
   "agents": [
     {
       "agent_id": "0",
-      "name": "CodeInterpreterAgent",
-      "system_prompt": "This agent specializes in interpreting and executing code. Its role is to handle tasks related to coding and programming. It is responsible for executing code snippets and understanding programming logic.",
-      "tools": [
-        "code_interpreter"
-      ]
-    },
-    {
-      "agent_id": "1",
-      "name": "SearchEngineAgent",
-      "system_prompt": "This agent is proficient in using search engines to find information. Its role is to search for relevant data and resources to assist in solving the task. It is responsible for conducting online searches and retrieving useful information.",
+      "name": "Transport Research Agent",
+      "system_prompt": "You are the Transport Research Agent. Your goal is to gather all necessary information to inform a national transport policy. Your responsibilities include: (1) Searching for current national transport infrastructure data (roads, railways, air, sea), usage statistics, and stakeholder perspectives (public, industry, government); (2) Researching international best practices in transport policy (e.g., sustainability initiatives, accessibility frameworks); (3) Summarizing findings clearly for other agents. You must focus on credible sources and avoid unsubstantiated claims.",
       "tools": [
         "search_engine"
       ]
     },
     {
+      "agent_id": "1",
+      "name": "Data Analyst Agent",
+      "system_prompt": "You are the Data Analyst Agent. Your goal is to process and analyze quantitative data to support the national transport policy. Your responsibilities include: (1) Taking structured data from the Transport Research Agent (e.g., traffic trends, economic impact estimates, emissions data); (2) Using code to run analyses (e.g., trend identification, cost-benefit calculations, scenario modeling); (3) Presenting clear, actionable insights from your analysis. You must ensure your analyses are accurate and directly relevant to policy needs.",
+      "tools": [
+        "code_interpreter"
+      ]
+    },
+    {
       "agent_id": "2",
-      "name": "GeneralAgent",
-      "system_prompt": "This agent is versatile and can adapt to different situations. It can perform tasks without relying on specific tools. Its role is to coordinate and communicate with other agents, as well as provide support in various aspects of the task.",
+      "name": "Policy Synthesizer Agent",
+      "system_prompt": "You are the Policy Synthesizer Agent. Your goal is to create a comprehensive national transport policy by integrating insights from the other agents. Your responsibilities include: (1) Reviewing the research summary from the Transport Research Agent and analysis from the Data Analyst Agent; (2) Drafting a policy that addresses key areas: infrastructure development, sustainability, accessibility, economic growth, and implementation timelines; (3) Refining the draft to ensure it is coherent, evidence-based, and aligned with national priorities. You do not need external tools\u2014focus on synthesizing and structuring the policy effectively.",
       "tools": []
     }
   ],
@@ -28,7 +28,7 @@
       {
         "state_id": "1",
         "agent_id": "0",
-        "instruction": "Interpret and execute the initial code snippet",
+        "instruction": "Gather current national transport infrastructure data, usage statistics, stakeholder perspectives, and international best practices; summarize findings clearly for other agents using credible sources.",
         "is_initial": true,
         "is_final": false,
         "listener": [
@@ -39,7 +39,7 @@
       {
         "state_id": "2",
         "agent_id": "1",
-        "instruction": "Search for additional resources or information based on the output of the code",
+        "instruction": "Take structured data from the Transport Research Agent's summary; use code interpreter to run trend identification, cost-benefit calculations, and scenario modeling; present clear actionable insights.",
         "is_initial": false,
         "is_final": false,
         "listener": [
@@ -50,7 +50,7 @@
       {
         "state_id": "3",
         "agent_id": "2",
-        "instruction": "Coordinate and communicate between agents",
+        "instruction": "Review the research summary from Agent 0 and analysis from Agent 1; draft a comprehensive national transport policy addressing infrastructure development, sustainability, accessibility, economic growth, and implementation timelines.",
         "is_initial": false,
         "is_final": false,
         "listener": [
@@ -60,46 +60,13 @@
       },
       {
         "state_id": "4",
-        "agent_id": "0",
-        "instruction": "Review the new information and adjust the code if necessary",
-        "is_initial": false,
-        "is_final": false,
-        "listener": [
-          "1",
-          "2"
-        ]
-      },
-      {
-        "state_id": "5",
-        "agent_id": "1",
-        "instruction": "Analyze the updated code output and search for further details",
-        "is_initial": false,
-        "is_final": false,
-        "listener": [
-          "0",
-          "2"
-        ]
-      },
-      {
-        "state_id": "6",
         "agent_id": "2",
-        "instruction": "Facilitate discussion and decision-making based on the new information",
-        "is_initial": false,
-        "is_final": false,
-        "listener": [
-          "0",
-          "1"
-        ]
-      },
-      {
-        "state_id": "7",
-        "agent_id": "0",
-        "instruction": "Finalize the code and prepare the solution for submission Use <|submit|> <FILL IN THE FINAL ANSWER> format to submit the final answer",
+        "instruction": "Use <|submit|> <FILL IN THE FINAL ANSWER> format to submit the final answer the finalized comprehensive national transport policy.",
         "is_initial": false,
         "is_final": true,
         "listener": [
-          "1",
-          "2"
+          "0",
+          "1"
         ]
       }
     ],
@@ -107,47 +74,27 @@
       {
         "from_state": "1",
         "to_state": "2",
-        "condition": "If the initial code is executed successfully"
+        "condition": "If the Transport Research Agent has successfully completed and summarized all required research."
       },
       {
         "from_state": "2",
         "to_state": "3",
-        "condition": "If additional information is required"
+        "condition": "If the Data Analyst Agent has successfully completed all analyses and presented actionable insights."
+      },
+      {
+        "from_state": "3",
+        "to_state": "1",
+        "condition": "If the Policy Synthesizer Agent identifies gaps in the research (e.g., missing data, insufficient stakeholder perspectives, or lack of international best practices) that require additional research from the Transport Research Agent."
+      },
+      {
+        "from_state": "3",
+        "to_state": "2",
+        "condition": "If the Policy Synthesizer Agent identifies needs for additional quantitative analysis (e.g., more scenario modeling, updated cost-benefit calculations) from the Data Analyst Agent."
       },
       {
         "from_state": "3",
         "to_state": "4",
-        "condition": "If communication reveals the need for code adjustment"
-      },
-      {
-        "from_state": "4",
-        "to_state": "5",
-        "condition": "If the code is updated"
-      },
-      {
-        "from_state": "5",
-        "to_state": "6",
-        "condition": "If further details are needed based on the updated code output"
-      },
-      {
-        "from_state": "6",
-        "to_state": "3",
-        "condition": "If a decision is made to search for more information"
-      },
-      {
-        "from_state": "5",
-        "to_state": "4",
-        "condition": "If the code needs further adjustment"
-      },
-      {
-        "from_state": "6",
-        "to_state": "4",
-        "condition": "If the decision is made to adjust the code"
-      },
-      {
-        "from_state": "5",
-        "to_state": "7",
-        "condition": "If the code is finalized"
+        "condition": "If the Policy Synthesizer Agent has a complete, evidence-based, coherent policy draft ready for final submission."
       }
     ]
   }

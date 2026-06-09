@@ -6,6 +6,41 @@ import sys
 from baseclass.LLM import LLM
 from tools import TOOL_MAPPING
 
+STATE_TRANS_INSTRUCTION = """
+State transition format (CRITICAL):
+1. After your code runs successfully, write `<STATE_TRANS>: <id>` as plain text on its own line OUTSIDE the <execute> block.
+2. NEVER put `<STATE_TRANS>` inside Python code. Do NOT use print("<STATE_TRANS>: ...") or sys.stdout.write("<STATE_TRANS>: ...").
+3. Correct example:
+<execute>```python
+print(accuracy)
+```</execute>
+<STATE_TRANS>: 4
+4. The system detects STATE_TRANS only in your message text, not from code stdout.
+"""
+
+STATE_TRANS_BRIEF = """
+State transition format:
+- Write `<STATE_TRANS>: <id>` on its own line in plain text when the step is complete.
+- NEVER put `<STATE_TRANS>` inside code.
+"""
+
+REPORT_INSTRUCTION = """
+Final report format (CRITICAL):
+1. You CANNOT run code. Do NOT use <execute>, ```python, or import statements.
+2. Write a Markdown text report summarizing metrics from previous agents' messages.
+3. Include: task overview, model/dataset summary, evaluation metrics (with numbers), brief conclusion.
+4. End with `<|submit|>` followed by the report. Example:
+
+## Evaluation Report
+### Metrics
+- Accuracy: 0.85
+### Conclusion
+The model performs well on the eval set.
+
+<|submit|>
+"""
+
+
 class MultiAgentSystem:
     def __init__(self, agents_json, states_json):
         self.agents = {agent['agent_id']: agent for agent in agents_json}
@@ -43,6 +78,13 @@ class MultiAgentSystem:
     '''
         self.running_log = ""
         self.current_state_id = None  # 添加当前状态id
+        self.log_path = os.path.join("workspace", "running_log.log")
+
+    def set_log_path(self, log_path):
+        self.log_path = log_path
+        parent = os.path.dirname(log_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
 
     def reset(self):
         self.llms = {}
@@ -52,7 +94,7 @@ class MultiAgentSystem:
         for agent_id, agent in self.agents.items():
             updated_agent = self.update_system_prompt(agent)
             #print("=========check agent==========",agent_id,updated_agent,"\n==========")
-            self.llms[agent_id] = LLM(system_prompt=updated_agent['system_prompt'], use_azure=True)
+            self.llms[agent_id] = LLM(system_prompt=updated_agent['system_prompt'])
 
     def update_system_prompt(self, agent):
         tools_description = ""
@@ -66,8 +108,9 @@ class MultiAgentSystem:
                     import json
                     import os
                     import requests
-                os.environ['BING_SEARCH_V7_SUBSCRIPTION_KEY']="e5ac2ebcba064af1830740a2a270fb74"
-                subscription_key = os.environ['BING_SEARCH_V7_SUBSCRIPTION_KEY']
+                subscription_key = os.environ.get("BING_SEARCH_V7_SUBSCRIPTION_KEY", "")
+                if not subscription_key:
+                    raise RuntimeError("BING_SEARCH_V7_SUBSCRIPTION_KEY is not set. Add it to .env")
                 endpoint = "https://api.bing.microsoft.com/v7.0/search"
                 # Query term(s) to search for.
                 queries = ["Insert your query list here"]
@@ -91,7 +134,22 @@ class MultiAgentSystem:
             if transition['from_state'] in self.states and self.states[transition['from_state']]['agent_id'] == agent['agent_id']:
                 transition_conditions += f"- If {transition['condition']}, output `<STATE_TRANS>: {transition['to_state']}`.\n"
 
-        transition_conditions += "- If no conditions are met, output `<STATE_TRANS>: None`.\n DO NOT WRITE THIS IN THE CODE SNIPPET!"
+        is_reporting_agent = any(
+            state['agent_id'] == agent['agent_id'] and state.get('is_final')
+            for state in self.states_json['states']
+        )
+        if is_reporting_agent:
+            transition_conditions += REPORT_INSTRUCTION
+        elif agent.get('tools'):
+            transition_conditions += (
+                "- If no conditions are met, output `<STATE_TRANS>: None`.\n"
+                + STATE_TRANS_INSTRUCTION
+            )
+        else:
+            transition_conditions += (
+                "- If no conditions are met, output `<STATE_TRANS>: None`.\n"
+                + STATE_TRANS_BRIEF
+            )
 
         agent['system_prompt'] += tools_description + "\n" + transition_conditions
         #agent['system_prompt'] += "\nWhen transitioning state, format the information for the next agent as <INFO>xxxx</INFO> and specify the next agent's role."
@@ -123,11 +181,22 @@ class MultiAgentSystem:
             instruction = state['instruction']
         self.running_log += f"\n\n\nCurrent instruction: {instruction}\n"
         self.write_log()  # 自动保存日志
-        instruction += "Add <STATE_TRANS>: <fill in id> after complete the task and make sure the tool is executed successfully"
-        if "code_interpreter" in agent['tools']:
-            instruction +="- code_interpreter: Use it with <execute>```python <Your Code> ```<\\execute>. and you will got the stdout or error message\n WARNING: 1. Thses enironment is not a jupyter notebook. Please use print(df.head()) or print(x) instead of direct use df.head() or x, other jupyer outputs  also need print out. 2. Put the code you want to execute in one snippet"
+        if state['is_final']:
+            instruction += REPORT_INSTRUCTION
+        elif "code_interpreter" in agent['tools']:
+            instruction += (
+                "\nWhen the step is complete and code ran successfully, "
+                "write `<STATE_TRANS>: <fill in id>` outside the <execute> block."
+                + STATE_TRANS_INSTRUCTION
+            )
+            instruction += "- code_interpreter: Use it with <execute>```python <Your Code> ```<\\execute>. and you will got the stdout or error message\n WARNING: 1. Thses enironment is not a jupyter notebook. Please use print(df.head()) or print(x) instead of direct use df.head() or x, other jupyer outputs  also need print out. 2. Put the code you want to execute in one snippet"
+        else:
+            instruction += (
+                "\nWhen the step is complete, write `<STATE_TRANS>: <fill in id>` on its own line."
+                + STATE_TRANS_BRIEF
+            )
         conversation_count = 0
-        while conversation_count < 4:
+        while conversation_count < 10:
             output = llm.chat(instruction)
             print("========INSTRUCTION==============")
             print(instruction)
@@ -153,7 +222,14 @@ class MultiAgentSystem:
             action = self.extract_action(output)
             if action:
                 result = self.codeinterpreter(action)
-                instruction = f"Action result is :\n {result}\n(notice: If the result for a code is blank, make sure you use print(x) to print the result, notice you can not use direct x to get the result) If the result is synax error, consider use \' instead of  \" , After completed current step task, please use <STATE_TRANS>: <fill in states id>  and pass necessary information to next agent"
+                instruction = (
+                    f"Action result is :\n {result}\n"
+                    "(notice: If the result for a code is blank, make sure you use print(x) to print the result. "
+                    "If the result is a syntax error, fix the code and retry.)\n"
+                    "If the current step is complete, reply with `<STATE_TRANS>: <fill in state id>` "
+                    "on its own line OUTSIDE any <execute> block, then pass necessary information to the next agent."
+                    + STATE_TRANS_INSTRUCTION
+                )
                 self.running_log += f"\n\n\nAction result is :\n {result}\n"
                 self.write_log()  # 自动保存日志
                 self.current_state_id = state_id  # 保持当前状态id不变
@@ -176,7 +252,11 @@ class MultiAgentSystem:
                     listener_llm.add_message("Message from " + agent["name"] + "\n" + info)
                 return self.run_agent(next_state_id, info, max_transitions, transition_count)
             else:
-                instruction = "After completed current step task, please use <STATE_TRANS>: <fill in states id> "
+                instruction = (
+                    "The current step is not marked complete. "
+                    "When finished, write `<STATE_TRANS>: <fill in state id>` on its own line OUTSIDE any <execute> block."
+                    + STATE_TRANS_INSTRUCTION
+                )
                 self.running_log += f"\n\n\nNo next state detected, instruction updated to: {instruction}\n"
                 self.write_log()  # 自动保存日志
             conversation_count += 1
@@ -292,6 +372,8 @@ class MultiAgentSystem:
 
         # Now this will be from the current path since we're running it from the main directory
         log_path = os.path.join('workspace', 'running_log.log')
+        if hasattr(self, "log_path"):
+            log_path = self.log_path
         try:
             with open(log_path, 'w', encoding='utf-8') as f:
                 f.write(self.running_log)
@@ -303,6 +385,8 @@ class MultiAgentSystem:
         清空 running_log.log 文件内容
         """
         log_path = os.path.join('workspace', 'running_log.log')
+        if hasattr(self, "log_path"):
+            log_path = self.log_path
         try:
             with open(log_path, 'w', encoding='utf-8') as f:
                 f.write('')

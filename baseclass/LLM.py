@@ -1,55 +1,135 @@
-import os
-from openai import OpenAI, AzureOpenAI
 import json
-# export AZURE_OPENAI_API_KEY="d56bd868ff56401595c6e74357c02f04"
-# export AZURE_OPENAI_API_BASE="https://yaolun-west.openai.azure.com/"
+import os
+import sys
+import threading
+from copy import deepcopy
+from pathlib import Path
+
+from openai import AzureOpenAI, OpenAI
+
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+
+def _load_dotenv():
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(_ROOT / ".env")
+
+
+_load_dotenv()
+
+
+def _env_flag(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.lower() in ("1", "true", "yes", "on")
+
+
+def _default_model():
+    return os.getenv("OPENAI_MODEL", "gpt-4o")
+
+
+def _api_key():
+    return os.getenv("ARK_API_KEY") or os.getenv("OPENAI_API_KEY")
+
+
+_token_local = threading.local()
+
+
+def _empty_token_ledger():
+    return {
+        "total_tokens": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "api_calls": 0,
+    }
+
+
+def _get_token_ledger():
+    ledger = getattr(_token_local, "ledger", None)
+    if ledger is None:
+        ledger = _empty_token_ledger()
+        _token_local.ledger = ledger
+    return ledger
+
+
+def reset_token_ledger():
+    _token_local.ledger = _empty_token_ledger()
+
+
+def get_token_ledger():
+    return deepcopy(_get_token_ledger())
+
+
+def _record_token_usage(usage):
+    if not usage:
+        return 0
+
+    ledger = _get_token_ledger()
+    prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
+    completion_tokens = getattr(usage, "completion_tokens", 0) or 0
+    total_tokens = getattr(usage, "total_tokens", 0) or (prompt_tokens + completion_tokens)
+
+    ledger["api_calls"] += 1
+    ledger["prompt_tokens"] += prompt_tokens
+    ledger["completion_tokens"] += completion_tokens
+    ledger["total_tokens"] += total_tokens
+    return total_tokens
+
+
 class LLM():
-    def __init__(self, system_prompt="You are a helpful assistant", use_azure=False):
+    def __init__(self, system_prompt="You are a helpful assistant", use_azure=None):
+        if use_azure is None:
+            use_azure = _env_flag("USE_AZURE", False)
+
         self.use_azure = use_azure
+        self.default_model = _default_model()
+
         if self.use_azure:
             self.client = AzureOpenAI(
                 api_key=os.getenv("AZURE_OPENAI_API_KEY"),
-                #os.getenv("AZURE_OPENAI_API_KEY"),
                 azure_endpoint=os.getenv("AZURE_OPENAI_API_BASE"),
-                #os.getenv("AZURE_OPENAI_API_BASE"),
-                api_version=os.getenv("API_VERSION")
-                #os.getenv("API_VERSION")
+                api_version=os.getenv("API_VERSION"),
             )
         else:
-            self.client = OpenAI(
-                api_key=os.getenv("OPENAI_API_KEY"),
-                #base_url=os.getenv("OPENAI_API_BASE")
-            )
+            client_kwargs = {"api_key": _api_key()}
+            base_url = os.getenv("OPENAI_API_BASE")
+            if base_url:
+                client_kwargs["base_url"] = base_url
+            self.client = OpenAI(**client_kwargs)
+
         self.messages = [{"role": "system", "content": system_prompt}]
         self.system_prompt = system_prompt
         self.token_cost = 0
 
-    def chat(self, message, temperature=0.2,model="gpt-4o"):
+    def chat(self, message, temperature=0.2, model=None):
+        model = model or self.default_model
         self.messages.append({"role": "user", "content": message})
-        if self.use_azure:
-            try:
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                messages=self.messages,
-                    temperature=temperature
-                )
-            except Exception as e:
-                print(self.messages[-1])
-                print(e)
-                response = self.client.chat.completions.create(
-                    model="gpt-4o",
-                    messages=self.messages,
-                    temperature=temperature
-                )
-        else:
+
+        try:
             response = self.client.chat.completions.create(
-                model='gpt-4o',
+                model=model,
                 messages=self.messages,
-                temperature=temperature
+                temperature=temperature,
             )
+        except Exception as e:
+            print(self.messages[-1])
+            print(e)
+            response = self.client.chat.completions.create(
+                model=model,
+                messages=self.messages,
+                temperature=temperature,
+            )
+
         rsp = response.choices[0].message.content
         self.messages.append({"role": "assistant", "content": rsp})
-        self.token_cost += response.usage.total_tokens
+        if response.usage:
+            self.token_cost += _record_token_usage(response.usage)
         return rsp
 
     def add_message(self, message):
